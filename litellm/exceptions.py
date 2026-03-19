@@ -30,7 +30,22 @@ def _get_minimal_error_response() -> httpx.Response:
     return _MINIMAL_ERROR_RESPONSE
 
 
-class AuthenticationError(openai.AuthenticationError):  # type: ignore
+def _reconstruct(cls, state):
+    """Helper function to reconstruct exceptions during unpickling."""
+    exc = Exception.__new__(cls)
+    exc.__dict__.update(state)
+    exc.args = (state.get("message", ""),)
+    return exc
+
+
+class LiteLLMExceptionMixin:
+    """Mixin to make LiteLLM exceptions pickle-safe."""
+
+    def __reduce__(self):
+        return (_reconstruct, (type(self), self.__dict__.copy()))
+
+
+class AuthenticationError(LiteLLMExceptionMixin, openai.AuthenticationError):  # type: ignore
     def __init__(
         self,
         message,
@@ -76,7 +91,7 @@ class AuthenticationError(openai.AuthenticationError):  # type: ignore
 
 
 # raise when invalid models passed, example gpt-8
-class NotFoundError(openai.NotFoundError):  # type: ignore
+class NotFoundError(LiteLLMExceptionMixin, openai.NotFoundError):  # type: ignore
     def __init__(
         self,
         message,
@@ -121,7 +136,7 @@ class NotFoundError(openai.NotFoundError):  # type: ignore
         return _message
 
 
-class BadRequestError(openai.BadRequestError):  # type: ignore
+class BadRequestError(LiteLLMExceptionMixin, openai.BadRequestError):  # type: ignore
     def __init__(
         self,
         message,
@@ -196,7 +211,7 @@ class ImageFetchError(BadRequestError):
         )
 
 
-class UnprocessableEntityError(openai.UnprocessableEntityError):  # type: ignore
+class UnprocessableEntityError(LiteLLMExceptionMixin, openai.UnprocessableEntityError):  # type: ignore
     def __init__(
         self,
         message,
@@ -235,7 +250,7 @@ class UnprocessableEntityError(openai.UnprocessableEntityError):  # type: ignore
         return _message
 
 
-class Timeout(openai.APITimeoutError):  # type: ignore
+class Timeout(LiteLLMExceptionMixin, openai.APITimeoutError):  # type: ignore
     def __init__(
         self,
         message,
@@ -281,7 +296,9 @@ class Timeout(openai.APITimeoutError):  # type: ignore
         return _message
 
 
-class PermissionDeniedError(openai.PermissionDeniedError):  # type:ignore
+class PermissionDeniedError(
+    LiteLLMExceptionMixin, openai.PermissionDeniedError
+):  # type:ignore
     def __init__(
         self,
         message,
@@ -320,7 +337,7 @@ class PermissionDeniedError(openai.PermissionDeniedError):  # type:ignore
         return _message
 
 
-class RateLimitError(openai.RateLimitError):  # type: ignore
+class RateLimitError(LiteLLMExceptionMixin, openai.RateLimitError):  # type: ignore
     def __init__(
         self,
         message,
@@ -502,7 +519,7 @@ class ContentPolicyViolationError(BadRequestError):  # type: ignore
         return _message
 
 
-class ServiceUnavailableError(openai.APIStatusError):  # type: ignore
+class ServiceUnavailableError(LiteLLMExceptionMixin, openai.APIStatusError):  # type: ignore
     def __init__(
         self,
         message,
@@ -552,7 +569,7 @@ class ServiceUnavailableError(openai.APIStatusError):  # type: ignore
         return _message
 
 
-class BadGatewayError(openai.APIStatusError):  # type: ignore
+class BadGatewayError(LiteLLMExceptionMixin, openai.APIStatusError):  # type: ignore
     def __init__(
         self,
         message,
@@ -602,7 +619,7 @@ class BadGatewayError(openai.APIStatusError):  # type: ignore
         return _message
 
 
-class InternalServerError(openai.InternalServerError):  # type: ignore
+class InternalServerError(LiteLLMExceptionMixin, openai.InternalServerError):  # type: ignore
     def __init__(
         self,
         message,
@@ -653,7 +670,7 @@ class InternalServerError(openai.InternalServerError):  # type: ignore
 
 
 # raise this when the API returns an invalid response object - https://github.com/openai/openai-python/blob/1be14ee34a0f8e42d3f9aa5451aa4cb161f1781f/openai/api_requestor.py#L401
-class APIError(openai.APIError):  # type: ignore
+class APIError(LiteLLMExceptionMixin, openai.APIError):  # type: ignore
     def __init__(
         self,
         status_code: int,
@@ -694,7 +711,7 @@ class APIError(openai.APIError):  # type: ignore
 
 
 # raised if an invalid request (not get, delete, put, post) is made
-class APIConnectionError(openai.APIConnectionError):  # type: ignore
+class APIConnectionError(LiteLLMExceptionMixin, openai.APIConnectionError):  # type: ignore
     def __init__(
         self,
         message,
@@ -733,7 +750,7 @@ class APIConnectionError(openai.APIConnectionError):  # type: ignore
 
 
 # raised if an invalid request (not get, delete, put, post) is made
-class APIResponseValidationError(openai.APIResponseValidationError):  # type: ignore
+class APIResponseValidationError(LiteLLMExceptionMixin, openai.APIResponseValidationError):  # type: ignore
     def __init__(
         self,
         message,
@@ -784,7 +801,7 @@ class JSONSchemaValidationError(APIResponseValidationError):
         super().__init__(model=model, message=message, llm_provider=llm_provider)
 
 
-class OpenAIError(openai.OpenAIError):  # type: ignore
+class OpenAIError(LiteLLMExceptionMixin, openai.OpenAIError):  # type: ignore
     def __init__(self, original_exception=None):
         super().__init__()
         self.llm_provider = "openai"
@@ -856,7 +873,7 @@ class BudgetExceededError(Exception):
 
 
 ## DEPRECATED ##
-class InvalidRequestError(openai.BadRequestError):  # type: ignore
+class InvalidRequestError(LiteLLMExceptionMixin, openai.BadRequestError):  # type: ignore
     def __init__(self, message, model, llm_provider):
         self.status_code = 400
         self.message = message
@@ -873,7 +890,7 @@ class InvalidRequestError(openai.BadRequestError):  # type: ignore
         )  # Call the base class constructor with the parameters it needs
 
 
-class MockException(openai.APIError):
+class MockException(LiteLLMExceptionMixin, openai.APIError):
     # used for testing
     def __init__(
         self,
